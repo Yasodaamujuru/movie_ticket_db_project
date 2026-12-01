@@ -14,6 +14,7 @@ INCREMENTAL_PATH = "/Volumes/movie_ticket_dbt/source/input_file/movie_ticket_inc
 
 # COMMAND ----------
 
+# DBTITLE 1,Load Movie Booking Data into Spark DataFrame
 # READ INITIAL
 silver_df = spark.table(
     "movie_ticket_dbt.silver.movie_booking_silver"
@@ -201,36 +202,4 @@ display(combined_df)
 
 # COMMAND ----------
 
-# INITIAL SCD2 LOAD
-scd2_df = (
-    combined_df
-    .withColumn('effective_date', current_date())
-    .withColumn('is_current', lit('ACTIVE'))
-    .withColumn('end_date', when(col('is_current') == 'ACTIVE', lit(None).cast('date')).otherwise(lit('9999-12-31').cast('date')))
-)
-
-display(scd2_df)
-
-scd2_df.write.format('delta')\
-    .mode('overwrite')\
-        .option('overwriteSchema','True')\
-    .saveAsTable('movie_ticket_dbt.silver.movie_ticket_scd2')
-
-# COMMAND ----------
-
 display(spark.table('movie_ticket_dbt.silver.movie_ticket_scd2'))
-
-# COMMAND ----------
-
-# SCD2 CHANGE CHECK
-silver_src = spark.table('movie_ticket_dbt.silver.movie_booking_silver')
-scd_target = spark.table('movie_ticket_dbt.silver.movie_ticket_scd2')
-
-changed_records = (
-    silver_src.alias('s')
-    .join(scd_target.alias('t'),'booking_id')
-    .filter(col('s.booking_status') != col('t.booking_status'))
-    .select('s.*')
-)
-
-display(changed_records)
